@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tier 0.5 Gold Tracker · WoW Forever</title>
+<style>
+:root{color-scheme:dark;--bg:#141618;--panel:#1d2022;--line:#393935;--text:#f6eee0;--muted:#bcb6a9;--gold:#ffce78;--soft:#a9d8b8}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#352b20,transparent 58rem),var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1080px;padding:40px 22px;margin:auto}h1,h2,p{margin:0}h1{font:600 clamp(2.4rem,7vw,4.4rem)/1.04 Georgia,serif;letter-spacing:-.04em}h2{font:600 1.45rem Georgia,serif}header>p:first-child{color:var(--gold);margin-bottom:10px;font-weight:650}header>p:last-child{margin:12px 0 25px;color:var(--muted)}
+section,.metric{background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:18px;margin-bottom:14px}.controls,.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.metrics{grid-template-columns:repeat(3,1fr)}.metric{margin:0 0 14px}.metric strong{display:block;color:var(--gold);font-size:clamp(1.05rem,3vw,1.65rem);margin-top:4px}label,small,.muted,footer{color:var(--muted)}small{display:block}.controls label>select,.controls label>input:not([type=checkbox]){width:100%;margin-top:5px}
+select,input,button{font:inherit;color:var(--text);border:1px solid #57534b;border-radius:6px;padding:7px;background:#151719}button{background:var(--gold);color:#24190e;font-weight:750;cursor:pointer;border:0;padding:8px 14px}button:disabled{opacity:.55;cursor:default}input[type=checkbox]{accent-color:var(--gold)}.toolbar,.stagehead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.stagehead{margin:0 0 8px}.stagehead strong,a{color:var(--gold)}.table{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{text-align:right;border-top:1px solid var(--line);padding:8px;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:.83rem}td input[type=number]{width:70px}td:last-child{font-variant-numeric:tabular-nums}footer{margin-top:15px}.done{color:var(--soft)}.fee-name{display:inline-block;margin-left:6px}
+@media(max-width:550px){main{padding:25px 12px}.metrics{gap:5px}.metric{padding:8px}.metric small{font-size:.75rem}section{padding:12px}}
+</style>
+</head>
+<body>
+<main>
+<header><p>World of Warcraft · Forever</p><h1>Tier 0.5 Gold Tracker</h1><p>Budget the Dungeon Set 2 questline using the latest auction snapshot for your market.</p></header>
+<section aria-label="Tracker settings">
+<div class="controls">
+<label>Region<select id="region"><option value="eu">Europe</option><option value="us">Americas</option></select></label>
+<label>Realm type<select id="realm"><option value="2">Normal (PvE)</option><option value="1">PvP</option><option value="4">Roleplay</option><option value="5">Roleplay PvP</option></select></label>
+<label>Auction house<select id="house"><option value="0">Alliance</option><option value="1">Horde</option><option value="2">Blackwater</option></select></label>
+<label>Completed stages<select id="progress"><option value="0">None</option><option value="1">Through Bracers</option><option value="2">Through Belt &amp; Gloves</option><option value="3">Through Boots, Legs &amp; Shoulders</option><option value="4">All four stages</option></select></label>
+<label>Gold on hand<input id="wallet" type="number" min="0" max="99999999" step="0.0001" value="0"></label>
+<label>Optional Tier 0 purchases<select id="class"><option value="">Exclude gear</option></select></label>
+</div>
+<div class="toolbar"><div><a href="https://auctionhouse.tk.gg/data/" target="_blank" rel="noopener">Auction data from auctionhouse.tk.gg</a><small id="status" role="status">Loading auction prices…</small></div><button id="refresh" type="button">Refresh prices</button></div>
+</section>
+<div class="metrics" aria-live="polite">
+<div class="metric"><small id="total-label">Estimated remaining</small><strong id="total">—</strong><small id="coverage"></small></div>
+<div class="metric"><small>NPC payments remaining</small><strong id="fixed">—</strong></div>
+<div class="metric"><small id="short-label">Gold still to earn</small><strong id="short">—</strong></div>
+</div>
+<div id="stages"></div>
+<footer>AH estimates use ascending unit buyouts and the available quantities in the snapshot. Listings can change before you buy. The budget excludes travel and repairs. If you include Tier 0 purchases, the other five pieces are dungeon drops. <a href="https://tier.foreverfieldguide.quest/cost/" target="_blank" rel="noopener">Quest cost reference</a></footer>
+</main>
+<script>
+'use strict';
+const API = 'https://auctionhouse.tk.gg/api/m/';
+const STORE = 'forever-tier05-budget-v1';
+const HOUR = 3600000;
+const houses = {1:[110,113,116],2:[111,114,117],4:[119,120,121],5:[123,124,125]};
+const stages = ['Bracers','Belt & Gloves','Boots, Legs & Shoulders','Helm & Chest'];
+const materials = [
+ [2,16006,'Delicate Arcanite Converter',1],[2,16203,'Greater Eternal Essence',4],
+ [2,13423,'Stonescale Oil',10],[2,9061,'Extra Goblin Rocket Fuel',0],
+ [3,11371,'Dark Iron Bar',3],[3,12810,'Enchanted Leather',20],
+ [3,14342,'Mooncloth',3],[3,15407,'Cured Rugged Hide',4],[3,20520,'Dark Rune',4],
+ [3,14344,'Large Brilliant Shard',8],[4,13512,'Flask of Supreme Power',1]
+];
+const gear = {
+ Druid:[[16714,'Wildheart Bracers'],[16716,'Wildheart Belt'],[16717,'Wildheart Gloves']],
+ Hunter:[[16681,"Beaststalker's Bindings"],[16680,"Beaststalker's Belt"],[16676,"Beaststalker's Gloves"]],
+ Mage:[[16683,"Magister's Bindings"],[16685,"Magister's Belt"],[16684,"Magister's Gloves"]],
+ Paladin:[[16722,'Lightforge Bracers'],[16723,'Lightforge Belt'],[16724,'Lightforge Gauntlets']],
+ Priest:[[16697,'Devout Bracers'],[16696,'Devout Belt'],[16692,'Devout Gloves']],
+ Rogue:[[16710,'Shadowcraft Bracers'],[16713,'Shadowcraft Belt'],[16712,'Shadowcraft Gloves']],
+ Shaman:[[16671,'Bindings of Elements'],[16673,'Cord of Elements'],[16672,'Gauntlets of Elements']],
+ Warlock:[[16703,'Dreadmist Bracers'],[16702,'Dreadmist Belt'],[16705,'Dreadmist Wraps']],
+ Warrior:[[16735,'Bracers of Valor'],[16736,'Belt of Valor'],[16737,'Gauntlets of Valor']]
+};
+const fees = [[1,'handin','Bracer turn-in',20],[2,'distiller','Ectoplasmic Distiller',40],
+ [2,'rod','Fel Elemental Rod',40],[4,'brazier','Hallowed Brazier',120]];
+const $ = id => document.getElementById(id);
+function read(key) {
+ try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+}
+function write(key,value) {
+ try { localStorage.setItem(key,JSON.stringify(value)); } catch {}
+}
+const settings = {region:'eu',realm:'2',house:'0',progress:'0',wallet:'0',class:'',
+  owned:{}, paid:{}, fees:{}, fuel:0,...read(STORE)};
+const cache = new Map();
+const pending = new Map();
+const inputs = ['region','realm','house','progress','wallet','class'];
+for (const name of Object.keys(gear)) $('class').add(new Option(name,name));
+for (const id of inputs) $(id).value = settings[id];
+const market = () => settings.region + '-2-' + houses[settings.realm][settings.house];
+const entries = () => materials.concat((gear[settings.class] || []).map(([id,name],i) =>
+  [i === 0 ? 1 : 2,id,name,1]));
+const qty = (row) => row[1] === 9061 ? settings.fuel : row[3];
+const left = (row) => Math.max(0,qty(row)-(settings.owned[row[1]] || 0));
+const active = (stage) => stage > Number(settings.progress);
+const money = (copper) => Math.round(copper/10000) === copper/10000
+  ? Math.floor(copper/10000).toLocaleString('en') + 'g'
+  : Math.floor(copper/10000).toLocaleString('en') + 'g ' + Math.floor(copper%10000/100) + 's ' + copper%100 + 'c';
+function copper(gold) {
+ return Math.round(Math.max(0,Math.min(99999999,Number(gold) || 0))*10000);
+}
+function getCache(key) {
+ if (!cache.has(key)) cache.set(key,read(STORE+'-'+key));
+ return cache.get(key);
+}
+function quote(book,need) {
+ let cost = 0;
+ let remaining = need;
+ let lowest = null;
+ for (const [price,units] of book) {
+  if (!Number.isSafeInteger(price) || price <= 0 || !Number.isSafeInteger(units) || units <= 0) continue;
+  lowest ??= price;
+  const count = Math.min(remaining,units);
+  cost += count*price;
+  remaining -= count;
+  if (!remaining) break;
+ }
+ return {cost, remaining, lowest};
+}
+function build() {
+ $('stages').innerHTML = stages.map((name,i) => {
+  const stage = i+1;
+  if (!active(stage)) return '<section><div class="stagehead"><h2>'+stage+'. '+name+'</h2><span class="done">Completed</span></div></section>';
+  const npcRows = fees.filter(f => f[0] === stage).map(([,id,label,price]) =>
+   '<tr><td><label><input id="paid-'+id+'" data-paid="'+id+'" type="checkbox" '+(settings.paid[id]?'checked':'')+'> <span class="fee-name">'+label+' paid</span></label></td><td>—</td><td>—</td><td>—</td><td><input aria-label="'+label+' price in gold" data-fee="'+id+'" type="number" min="0" max="99999999" step="0.0001" value="'+(settings.fees[id] ?? price)+'"> g</td><td id="fee-'+id+'"></td></tr>');
+  const itemRows = entries().filter(r => r[0] === stage).map(row => {
+   const [,id,label] = row;
+   const safeLabel = label.replaceAll('&','&amp;').replaceAll('"','&quot;');
+   const target = id === 9061 ? '<input aria-label="Extra fuel to budget" data-fuel type="number" min="0" max="999" step="1" value="'+settings.fuel+'">' : qty(row);
+   return '<tr><td>'+safeLabel+'</td><td>'+target+'</td><td><input aria-label="'+safeLabel+' owned" data-owned="'+id+'" type="number" min="0" max="999" step="1" value="'+(settings.owned[id]||0)+'"></td><td id="left-'+id+'"></td><td id="ask-'+id+'"></td><td id="cost-'+id+'"></td></tr>';
+  });
+  const note = stage === 4 ? '<small>Edit the brazier price to match your vendor discount.</small>' :
+    stage === 2 ? '<small>Extra fuel is optional. The quest supplies the starting fuel.</small>' : '';
+  return '<section><div class="stagehead"><h2>'+stage+'. '+name+'</h2><strong id="stage-'+stage+'"></strong></div>'+note+
+   '<div class="table"><table><thead><tr><th scope="col">Item or payment</th><th scope="col">Required</th><th scope="col">Owned</th><th scope="col">To buy</th><th scope="col">Lowest unit / fee</th><th scope="col">Remaining cost</th></tr></thead><tbody>'+
+   itemRows.concat(npcRows).join('')+'</tbody></table></div></section>';
+ }).join('');
+}
+let issue = '';
+function render() {
+ const key = market();
+ const prices = getCache(key);
+ let fixed = 0, total = 0, missing = 0, oldest = Infinity, newest = 0;
+ for (let stage=1;stage<=4;stage++) {
+  if (!active(stage)) continue;
+  let subtotal = 0, gaps = 0;
+  for (const [,id,,price] of fees.filter(f => f[0] === stage)) {
+   const amount = settings.paid[id] ? 0 : copper(settings.fees[id] ?? price);
+   $('fee-'+id).textContent = settings.paid[id] ? 'Paid' : money(amount);
+   subtotal += amount;
+   fixed += amount;
+  }
+  for (const row of entries().filter(r => r[0] === stage)) {
+   const [,id] = row;
+   const need = left(row);
+   const item = prices[id];
+   const estimate = need && item ? quote(item.book,need) : null;
+   $('left-'+id).textContent = need;
+   $('ask-'+id).textContent = estimate?.lowest ? money(estimate.lowest) : '—';
+   if (!need) {
+    $('cost-'+id).textContent = '—';
+    continue;
+   }
+   if (item?.ts) {
+    oldest = Math.min(oldest,item.ts);
+    newest = Math.max(newest,item.ts);
+   }
+   if (!estimate || estimate.remaining) gaps++;
+   subtotal += estimate?.cost || 0;
+   $('cost-'+id).textContent = !estimate ? 'Price unavailable' : estimate.remaining
+    ? (estimate.cost ? money(estimate.cost)+' + '+estimate.remaining+' unpriced' : 'No priced listings') : money(estimate.cost);
+  }
+  $('stage-'+stage).textContent = (gaps ? '≥ ' : '') + money(subtotal);
+  total += subtotal;
+  missing += gaps;
+ }
+ $('total-label').textContent = missing ? 'Known remaining cost' : 'Estimated remaining';
+ $('short-label').textContent = missing ? 'Minimum gold still to earn' : 'Gold still to earn';
+ $('total').textContent = (missing?'≥ ':'')+money(total);
+ $('fixed').textContent = money(fixed);
+ $('short').textContent = money(Math.max(0,total-copper(settings.wallet)));
+ $('coverage').textContent = missing ? missing+' item '+(missing===1?'line has':'lines have')+' missing prices' : '';
+ const date = t => new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+ const snapshot = newest ? 'Snapshot '+date(oldest)+(newest!==oldest?' to '+date(newest):'')+
+  (Date.now()-oldest > 2*HOUR ? ' · Older than 2 hours' : '') : '';
+ const busy = pending.has(key);
+ const needed = entries().some(r=> active(r[0]) && left(r));
+ $('status').textContent = !needed ? 'No auction purchases needed.' :
+  [busy ? 'Checking prices…' : issue,snapshot].filter(Boolean).join(' · ') || 'Waiting for auction prices.';
+ $('refresh').disabled = busy || !needed;
+}
+async function load(force=false) {
+ const key = market();
+ if (pending.has(key)) return;
+ const prices = getCache(key);
+ const rows = entries().filter(r => active(r[0]) && left(r));
+ const ids = rows.map(r => r[1]).filter(id => !prices[id] ||
+  Date.now()-prices[id].checked >= (force ? 60000 : HOUR));
+ if (!ids.length) { render(); return; }
+ issue = '';
+ pending.set(key,true);
+ render();
+ let failures = 0;
+ for (let start=0;start<ids.length;start+=4) {
+  await Promise.all(ids.slice(start,start+4).map(async id => {
+   try {
+    const response = await fetch(API+key+'/item/'+id+'?hours=1',{signal:AbortSignal.timeout(15000)});
+    if (!response.ok) throw new Error('HTTP '+response.status);
+    const data = await response.json();
+    if (!Array.isArray(data.book) || data.item?.id !== id) throw new Error('Unexpected quote');
+    prices[id] = {book:data.book,ts:data.bookT,checked:Date.now()};
+   } catch { failures++; }
+  }));
+ }
+ write(STORE+'-'+key,prices);
+ pending.delete(key);
+ if (market() === key) {
+  issue = failures ? 'Some prices could not refresh. Saved quotes are shown when available.' : '';
+  render();
+  if (entries().some(r => active(r[0]) && left(r) && !rows.some(row => row[1] === r[1]) && !prices[r[1]])) load();
+ }
+}
+for (const id of inputs) $(id).addEventListener(id==='wallet'?'input':'change',() => {
+ settings[id] = $(id).value;
+ write(STORE,settings);
+ if (id==='wallet') { render(); return; }
+ issue = '';
+ build();
+ render();
+ load();
+});
+$('stages').addEventListener('change',event=>{
+ const field = event.target;
+ if ('paid' in field.dataset) settings.paid[field.dataset.paid] = field.checked;
+ if ('fee' in field.dataset) field.value = settings.fees[field.dataset.fee] = copper(field.value)/10000;
+ if ('owned' in field.dataset || 'fuel' in field.dataset) {
+  const count = Math.max(0,Math.min(999,Math.floor(Number(field.value) || 0)));
+  field.value = count;
+  if ('fuel' in field.dataset) settings.fuel = count;
+  else settings.owned[field.dataset.owned] = count;
+ }
+ write(STORE,settings);
+ render();
+ load();
+});
+$('refresh').onclick = () => load(true);
+setInterval(() => load(),60000);
+build();
+render();
+load();
+</script>
+</body>
+</html>
