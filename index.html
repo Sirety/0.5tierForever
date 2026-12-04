@@ -15,13 +15,12 @@ select,input,button{font:inherit;color:var(--text);border:1px solid #57534b;bord
 </head>
 <body>
 <main>
-<header><p>World of Warcraft · Forever</p><h1>Tier 0.5 Gold Tracker</h1><p>Budget the Dungeon Set 2 questline using the latest auction snapshot for your market.</p></header>
+<header><p>World of Warcraft · Forever</p><h1>Tier 0.5 Gold Tracker</h1><p>Check off items, fees, or entire stages. Enter quantities only for partially collected materials.</p></header>
 <section aria-label="Tracker settings">
 <div class="controls">
 <label>Region<select id="region"><option value="eu">Europe</option><option value="us">Americas</option></select></label>
 <label>Realm type<select id="realm"><option value="2">Normal (PvE)</option><option value="1">PvP</option><option value="4">Roleplay</option><option value="5">Roleplay PvP</option></select></label>
 <label>Auction house<select id="house"><option value="0">Alliance</option><option value="1">Horde</option><option value="2">Blackwater</option></select></label>
-<label>Completed stages<select id="progress"><option value="0">None</option><option value="1">Through Bracers</option><option value="2">Through Belt &amp; Gloves</option><option value="3">Through Boots, Legs &amp; Shoulders</option><option value="4">All four stages</option></select></label>
 <label>Gold on hand<input id="wallet" type="number" min="0" max="99999999" step="0.0001" value="0"></label>
 <label>Optional Tier 0 purchases<select id="class"><option value="">Exclude gear</option></select></label>
 </div>
@@ -70,18 +69,21 @@ function write(key,value) {
  try { localStorage.setItem(key,JSON.stringify(value)); } catch {}
 }
 const settings = {region:'eu',realm:'2',house:'0',progress:'0',wallet:'0',class:'',
-  owned:{}, paid:{}, fees:{}, fuel:0,...read(STORE)};
+  owned:{}, paid:{}, fees:{}, fuel:0, completedItems:{}, ...read(STORE)};
+settings.completedStages ??= Object.fromEntries(
+ stages.map((_, index) => [index + 1, index < Number(settings.progress)])
+);
 const cache = new Map();
 const pending = new Map();
-const inputs = ['region','realm','house','progress','wallet','class'];
+const inputs = ['region','realm','house','wallet','class'];
 for (const name of Object.keys(gear)) $('class').add(new Option(name,name));
 for (const id of inputs) $(id).value = settings[id];
 const market = () => settings.region + '-2-' + houses[settings.realm][settings.house];
 const entries = () => materials.concat((gear[settings.class] || []).map(([id,name],i) =>
   [i === 0 ? 1 : 2,id,name,1]));
 const qty = (row) => row[1] === 9061 ? settings.fuel : row[3];
-const left = (row) => Math.max(0,qty(row)-(settings.owned[row[1]] || 0));
-const active = (stage) => stage > Number(settings.progress);
+const left = (row) => settings.completedItems[row[1]] ? 0 : Math.max(0,qty(row)-(settings.owned[row[1]] || 0));
+const active = (stage) => !settings.completedStages[stage];
 const money = (copper) => Math.round(copper/10000) === copper/10000
   ? Math.floor(copper/10000).toLocaleString('en') + 'g'
   : Math.floor(copper/10000).toLocaleString('en') + 'g ' + Math.floor(copper%10000/100) + 's ' + copper%100 + 'c';
@@ -109,18 +111,23 @@ function quote(book,need) {
 function build() {
  $('stages').innerHTML = stages.map((name,i) => {
   const stage = i+1;
-  if (!active(stage)) return '<section><div class="stagehead"><h2>'+stage+'. '+name+'</h2><span class="done">Completed</span></div></section>';
+  const heading = '<div class="stagehead"><h2>'+stage+'. '+name+'</h2>'+
+   '<label><input type="checkbox" data-stage="'+stage+'" aria-label="Mark '+name+' stage complete" '+
+   (active(stage)?'':'checked')+'> Stage done</label>'+
+   (active(stage)?'<strong id="stage-'+stage+'"></strong>':'')+'</div>';
+  if (!active(stage)) return '<section>'+heading+'</section>';
   const npcRows = fees.filter(f => f[0] === stage).map(([,id,label,price]) =>
    '<tr><td><label><input id="paid-'+id+'" data-paid="'+id+'" type="checkbox" '+(settings.paid[id]?'checked':'')+'> <span class="fee-name">'+label+' paid</span></label></td><td>—</td><td>—</td><td>—</td><td><input aria-label="'+label+' price in gold" data-fee="'+id+'" type="number" min="0" max="99999999" step="0.0001" value="'+(settings.fees[id] ?? price)+'"> g</td><td id="fee-'+id+'"></td></tr>');
   const itemRows = entries().filter(r => r[0] === stage).map(row => {
    const [,id,label] = row;
    const safeLabel = label.replaceAll('&','&amp;').replaceAll('"','&quot;');
    const target = id === 9061 ? '<input aria-label="Extra fuel to budget" data-fuel type="number" min="0" max="999" step="1" value="'+settings.fuel+'">' : qty(row);
-   return '<tr><td>'+safeLabel+'</td><td>'+target+'</td><td><input aria-label="'+safeLabel+' owned" data-owned="'+id+'" type="number" min="0" max="999" step="1" value="'+(settings.owned[id]||0)+'"></td><td id="left-'+id+'"></td><td id="ask-'+id+'"></td><td id="cost-'+id+'"></td></tr>';
+   return '<tr><td><label><input type="checkbox" data-item="'+id+'" aria-label="Mark '+safeLabel+' done" '+
+    (settings.completedItems[id]?'checked':'')+'> <span class="fee-name">'+safeLabel+'</span></label></td><td>'+target+'</td><td><input aria-label="'+safeLabel+' owned" data-owned="'+id+'" type="number" min="0" max="999" step="1" value="'+(settings.owned[id]||0)+'"></td><td id="left-'+id+'"></td><td id="ask-'+id+'"></td><td id="cost-'+id+'"></td></tr>';
   });
   const note = stage === 4 ? '<small>Edit the brazier price to match your vendor discount.</small>' :
     stage === 2 ? '<small>Extra fuel is optional. The quest supplies the starting fuel.</small>' : '';
-  return '<section><div class="stagehead"><h2>'+stage+'. '+name+'</h2><strong id="stage-'+stage+'"></strong></div>'+note+
+  return '<section>'+heading+note+
    '<div class="table"><table><thead><tr><th scope="col">Item or payment</th><th scope="col">Required</th><th scope="col">Owned</th><th scope="col">To buy</th><th scope="col">Lowest unit / fee</th><th scope="col">Remaining cost</th></tr></thead><tbody>'+
    itemRows.concat(npcRows).join('')+'</tbody></table></div></section>';
  }).join('');
@@ -147,7 +154,7 @@ function render() {
    $('left-'+id).textContent = need;
    $('ask-'+id).textContent = estimate?.lowest ? money(estimate.lowest) : '—';
    if (!need) {
-    $('cost-'+id).textContent = '—';
+    $('cost-'+id).textContent = settings.completedItems[id] ? 'Done' : '—';
     continue;
    }
    if (item?.ts) {
@@ -220,6 +227,17 @@ for (const id of inputs) $(id).addEventListener(id==='wallet'?'input':'change',(
 });
 $('stages').addEventListener('change',event=>{
  const field = event.target;
+ if ('stage' in field.dataset) {
+  const stage = field.dataset.stage;
+  settings.completedStages[stage] = field.checked;
+  write(STORE,settings);
+  build();
+  $('stages').querySelector('[data-stage="'+stage+'"]').focus();
+  render();
+  load();
+  return;
+ }
+ if ('item' in field.dataset) settings.completedItems[field.dataset.item] = field.checked;
  if ('paid' in field.dataset) settings.paid[field.dataset.paid] = field.checked;
  if ('fee' in field.dataset) field.value = settings.fees[field.dataset.fee] = copper(field.value)/10000;
  if ('owned' in field.dataset || 'fuel' in field.dataset) {
