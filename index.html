@@ -12,6 +12,30 @@ section,.metric{background:var(--panel);border:1px solid var(--line);border-radi
 select,input,button{font:inherit;color:var(--text);border:1px solid #57534b;border-radius:6px;padding:7px;background:#151719}button{background:var(--gold);color:#24190e;font-weight:750;cursor:pointer;border:0;padding:8px 14px}button:disabled{opacity:.55;cursor:default}input[type=checkbox]{accent-color:var(--gold)}.toolbar,.stagehead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin-top:12px}.stagehead{margin:0 0 8px}.stagehead strong,a{color:var(--gold)}.table{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:620px}th,td{text-align:right;border-top:1px solid var(--line);padding:8px;white-space:nowrap}th:first-child,td:first-child{text-align:left}th{color:var(--muted);font-size:.83rem}td input[type=number]{width:70px}td:last-child{font-variant-numeric:tabular-nums}footer{margin-top:15px}.done{color:var(--soft)}.fee-name{display:inline-block;margin-left:6px}
 @media(max-width:550px){main{padding:25px 12px}.metrics{gap:5px}.metric{padding:8px}.metric small{font-size:.75rem}section{padding:12px}}
 .stage-toggle{background:transparent;color:var(--text);border:1px solid #57534b;padding:4px 10px}
+
+body{background:radial-gradient(ellipse at 50% 0,#3b2a1b 0,transparent 58rem),#121315}
+section,.metric{background:linear-gradient(145deg,#242220,#1a1c1e 72%);border-color:#493d2d;box-shadow:0 10px 24px #0003}
+header h1{color:#fff1d2;text-shadow:0 3px 20px #e1933733}
+fieldset{padding:0;margin:16px 0 0;border:0;min-width:0}legend{padding:0;color:var(--muted);margin-bottom:7px}
+.pickers{display:flex;flex-wrap:wrap;gap:12px 28px}
+.icon-group{display:flex;flex-wrap:wrap;gap:8px}
+.icon-choice{position:relative;display:grid;justify-items:center;gap:5px;min-width:49px;cursor:pointer;font-size:.7rem}
+.icon-choice input{position:absolute;width:1px;height:1px;opacity:0}
+.icon-choice img{width:43px;height:43px;object-fit:cover;border:2px solid #625344;border-radius:8px;background:#141517;transition:border-color .15s,box-shadow .15s}
+.icon-choice:hover img{border-color:#ae9469}
+.icon-choice input:checked+img{border-color:#ffcf61;box-shadow:0 0 0 2px #b47a2c,0 0 14px #f4a74755}
+.icon-choice input:checked~span{color:#ffdc91;font-weight:650}
+.icon-choice input:focus-visible+img{outline:2px solid #fff;outline-offset:4px}
+.item-name{display:inline-flex;align-items:center;gap:8px;cursor:pointer}
+.item-art{width:29px;height:29px;object-fit:cover;border:1px solid #735b42;border-radius:5px;background:#131416}
+.coin-value{display:inline-flex;gap:.24em;align-items:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.coin-group{display:inline-flex;align-items:center;gap:.22em}
+.coin{display:inline-block;width:.68em;height:.68em;min-width:7px;min-height:7px;border-radius:50%;border:1px solid var(--coin-edge);background:radial-gradient(circle at 30% 25%,var(--coin-light),var(--coin-color) 45%,var(--coin-edge) 100%);box-shadow:inset 0 0 0 1px #fff3,0 1px 2px #0009}
+.coin.gold{--coin-light:#fff1a7;--coin-color:#f6bc45;--coin-edge:#a97113}
+.coin.silver{--coin-light:#fff;--coin-color:#bdc8d4;--coin-edge:#798692}
+.coin.copper{--coin-light:#ffe0b9;--coin-color:#d58b5a;--coin-edge:#8f4c2b}
+td .coin-value{color:#f9ecd4}
+@media(max-width:550px){.metrics{grid-template-columns:repeat(auto-fit,minmax(125px,1fr))}}
 </style>
 </head>
 <body>
@@ -21,9 +45,12 @@ select,input,button{font:inherit;color:var(--text);border:1px solid #57534b;bord
 <div class="controls">
 <label>Region<select id="region"><option value="eu">Europe</option><option value="us">Americas</option></select></label>
 <label>Realm type<select id="realm"><option value="2">Normal (PvE)</option><option value="1">PvP</option><option value="4">Roleplay</option><option value="5">Roleplay PvP</option></select></label>
-<label>Auction house<select id="house"><option value="0">Alliance</option><option value="1">Horde</option><option value="2">Blackwater</option></select></label>
-<label>Gold on hand<input id="wallet" type="number" min="0" max="99999999" step="0.0001" value="0"></label>
-<label>Character class<select id="class"></select></label>
+<label>Gold on hand (gold)<input id="wallet" type="number" min="0" max="99999999" step="0.0001" value="0"></label>
+
+</div>
+<div class="pickers" id="pickers">
+<fieldset><legend>Auction house</legend><div class="icon-group" id="house-options"></div></fieldset>
+<fieldset><legend>Character class</legend><div class="icon-group" id="class-options"></div></fieldset>
 </div>
 <div class="toolbar"><div><a href="https://auctionhouse.tk.gg/data/" target="_blank" rel="noopener">Auction data from auctionhouse.tk.gg</a><small id="status" role="status">Loading auction prices…</small></div><button id="refresh" type="button">Refresh prices</button></div>
 </section>
@@ -33,7 +60,7 @@ select,input,button{font:inherit;color:var(--text);border:1px solid #57534b;bord
 <div class="metric"><small id="short-label">Gold still to earn</small><strong id="short">—</strong></div>
 </div>
 <div id="stages"></div>
-<footer>AH estimates use ascending unit buyouts and the available quantities in the snapshot. Listings can change before you buy. The budget excludes travel and repairs. If you include Tier 0 purchases, the other five pieces are dungeon drops. <a href="https://tier.foreverfieldguide.quest/cost/" target="_blank" rel="noopener">Quest cost reference</a></footer>
+<footer>AH estimates use ascending unit buyouts and the available quantities in the snapshot. Listings can change before you buy. The budget excludes travel and repairs. The other five Tier 0 pieces are dungeon drops. Warcraft icons © Blizzard Entertainment. <a href="https://tier.foreverfieldguide.quest/cost/" target="_blank" rel="noopener">Quest cost reference</a></footer>
 </main>
 <script>
 'use strict';
@@ -60,6 +87,47 @@ const gear = {
  Warlock:[[16703,'Dreadmist Bracers'],[16702,'Dreadmist Belt'],[16705,'Dreadmist Wraps']],
  Warrior:[[16735,'Bracers of Valor'],[16736,'Belt of Valor'],[16737,'Gauntlets of Valor']]
 };
+const itemIcons = {
+ "9061": "https://render.worldofwarcraft.com/forever-us/icons/56/132621.jpg",
+ "11371": "https://render.worldofwarcraft.com/forever-us/icons/56/133233.jpg",
+ "12810": "https://render.worldofwarcraft.com/forever-us/icons/56/134418.jpg",
+ "13423": "https://render.worldofwarcraft.com/forever-us/icons/56/134848.jpg",
+ "13512": "https://render.worldofwarcraft.com/forever-us/icons/56/134821.jpg",
+ "14342": "https://render.worldofwarcraft.com/forever-us/icons/56/132895.jpg",
+ "14344": "https://render.worldofwarcraft.com/forever-us/icons/56/132873.jpg",
+ "15407": "https://render.worldofwarcraft.com/forever-us/icons/56/134355.jpg",
+ "16006": "https://render.worldofwarcraft.com/forever-us/icons/56/133001.jpg",
+ "16203": "https://render.worldofwarcraft.com/forever-us/icons/56/132864.jpg",
+ "16671": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_bracer_02.jpg",
+ "16672": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_gauntlets_11.jpg",
+ "16673": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_16.jpg",
+ "16676": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_gauntlets_10.jpg",
+ "16680": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_28.jpg",
+ "16681": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_bracer_17.jpg",
+ "16683": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_jewelry_ring_23.jpg",
+ "16684": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_gauntlets_17.jpg",
+ "16685": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_08.jpg",
+ "16692": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_gauntlets_14.jpg",
+ "16696": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_10.jpg",
+ "16697": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_31.jpg",
+ "16702": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_12.jpg",
+ "16703": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_bracer_13.jpg",
+ "16705": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_gauntlets_32.jpg",
+ "16710": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_bracer_07.jpg",
+ "16712": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_gauntlets_24.jpg",
+ "16713": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_03.jpg",
+ "16714": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_bracer_09.jpg",
+ "16716": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_15.jpg",
+ "16717": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_gauntlets_17.jpg",
+ "16722": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_bracer_14.jpg",
+ "16723": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_11.jpg",
+ "16724": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_gauntlets_19.jpg",
+ "16735": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_bracer_18.jpg",
+ "16736": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_belt_34.jpg",
+ "16737": "https://render.worldofwarcraft.com/classic1x-us/icons/56/inv_gauntlets_26.jpg",
+ "20520": "https://render.worldofwarcraft.com/forever-us/icons/56/136192.jpg"
+};
+const iconBase = "https://wow.zamimg.com/images/wow/icons/large/";
 const fees = [[1,'handin','Bracer turn-in',20],[2,'distiller','Ectoplasmic Distiller',40],
  [2,'rod','Fel Elemental Rod',40],[4,'brazier','Hallowed Brazier',120]];
 const $ = id => document.getElementById(id);
@@ -77,8 +145,16 @@ settings.completedStages ??= Object.fromEntries(
 );
 const cache = new Map();
 const pending = new Map();
-const inputs = ['region','realm','house','wallet','class'];
-for (const name of Object.keys(gear)) $('class').add(new Option(name,name));
+const inputs = ['region','realm','wallet'];
+function iconOptions(group, options) {
+ $(group+'-options').innerHTML = options.map(([value,label,icon]) =>
+  '<label class="icon-choice"><input type="radio" name="'+group+'" value="'+value+'" '+
+  (settings[group]===value?'checked':'')+'><img src="'+iconBase+icon+'.jpg" alt="" width="43" height="43">'+
+  '<span>'+label+'</span></label>').join('');
+}
+iconOptions('house', [['0','Alliance','inv_bannerpvp_02'],['1','Horde','inv_bannerpvp_01'],
+ ['2','Blackwater','inv_misc_coin_01']]);
+iconOptions('class', Object.keys(gear).map(name => [name,name,'classicon_'+name.toLowerCase()]));
 for (const id of inputs) $(id).value = settings[id];
 const market = () => settings.region + '-2-' + houses[settings.realm][settings.house];
 const entries = () => materials.concat(gear[settings.class].map(([id,name],i) =>
@@ -89,9 +165,15 @@ const itemDone = (row) => !active(row[0]) || settings.completedItems[row[1]];
 const owned = (row) => itemDone(row) ? qty(row) : (settings.owned[row[1]] || 0);
 const left = (row) => Math.max(0,qty(row)-owned(row));
 const feePaid = (stage,id) => !active(stage) || settings.paid[id];
-const money = (copper) => Math.round(copper/10000) === copper/10000
-  ? Math.floor(copper/10000).toLocaleString('en') + 'g'
-  : Math.floor(copper/10000).toLocaleString('en') + 'g ' + Math.floor(copper%10000/100) + 's ' + copper%100 + 'c';
+function money(copper) {
+ const amounts = [Math.floor(copper/10000),Math.floor(copper%10000/100),copper%100];
+ const metals = ['gold','silver','copper'];
+ const parts = amounts.flatMap((amount,i) => amount || (!copper && i===0) ? [[amount,metals[i]]] : []);
+ const label = parts.map(([amount,metal]) => amount.toLocaleString('en')+' '+metal).join(', ');
+ const coins = parts.map(([amount,metal]) => '<span class="coin-group">'+amount.toLocaleString('en')+
+  '<span class="coin '+metal+'"></span></span>').join('');
+ return '<span class="coin-value" role="img" aria-label="'+label+'" title="'+label+'">'+coins+'</span>';
+}
 function copper(gold) {
  return Math.round(Math.max(0,Math.min(99999999,Number(gold) || 0))*10000);
 }
@@ -133,8 +215,8 @@ function build() {
    const [,id,label] = row;
    const safeLabel = label.replaceAll('&','&amp;').replaceAll('"','&quot;');
    const target = id === 9061 ? '<input aria-label="Extra fuel to budget" data-fuel type="number" min="0" max="999" step="1" value="'+settings.fuel+'"'+stageDisabled+'>' : qty(row);
-   return '<tr><td><label><input type="checkbox" data-item="'+id+'" aria-label="Mark '+safeLabel+' done" '+
-    (itemDone(row)?'checked':'')+stageDisabled+'> <span class="fee-name">'+safeLabel+'</span></label></td><td>'+target+'</td><td><input aria-label="'+safeLabel+' owned" data-owned="'+id+'" type="number" min="0" max="999" step="1" value="'+owned(row)+'"'+(itemDone(row)?' disabled':'')+'></td><td id="left-'+id+'"></td><td id="ask-'+id+'"></td><td id="cost-'+id+'"></td></tr>';
+   return '<tr><td><label class="item-name"><input type="checkbox" data-item="'+id+'" aria-label="Mark '+safeLabel+' done" '+
+    (itemDone(row)?'checked':'')+stageDisabled+'><img class="item-art" src="'+itemIcons[id]+'" alt="" loading="lazy" width="29" height="29"><span>'+safeLabel+'</span></label></td><td>'+target+'</td><td><input aria-label="'+safeLabel+' owned" data-owned="'+id+'" type="number" min="0" max="999" step="1" value="'+owned(row)+'"'+(itemDone(row)?' disabled':'')+'></td><td id="left-'+id+'"></td><td id="ask-'+id+'"></td><td id="cost-'+id+'"></td></tr>';
   });
   const note = stage === 2 ? '<small>Extra fuel is optional. The quest supplies the starting fuel.</small>' : '';
   return '<section>'+heading+'<div id="stage-details-'+stage+'"'+(collapsed?' hidden':'')+'>'+note+
@@ -151,7 +233,7 @@ function render() {
   let subtotal = 0, gaps = 0;
   for (const [,id,,price] of fees.filter(f => f[0] === stage)) {
    const amount = feePaid(stage,id) ? 0 : price*10000;
-   $('fee-'+id).textContent = feePaid(stage,id) ? 'Paid' : money(amount);
+   $('fee-'+id).innerHTML = feePaid(stage,id) ? 'Paid' : money(amount);
    subtotal += amount;
    fixed += amount;
   }
@@ -161,9 +243,9 @@ function render() {
    const item = prices[id];
    const estimate = need && item ? quote(item.book,need) : null;
    $('left-'+id).textContent = need;
-   $('ask-'+id).textContent = estimate?.lowest ? money(estimate.lowest) : '—';
+   $('ask-'+id).innerHTML = estimate?.lowest ? money(estimate.lowest) : '—';
    if (!need) {
-    $('cost-'+id).textContent = itemDone(row) ? 'Done' : '—';
+    $('cost-'+id).innerHTML = itemDone(row) ? 'Done' : '—';
     continue;
    }
    if (item?.ts) {
@@ -172,18 +254,18 @@ function render() {
    }
    if (!estimate || estimate.remaining) gaps++;
    subtotal += estimate?.cost || 0;
-   $('cost-'+id).textContent = !estimate ? 'Price unavailable' : estimate.remaining
+   $('cost-'+id).innerHTML = !estimate ? 'Price unavailable' : estimate.remaining
     ? (estimate.cost ? money(estimate.cost)+' + '+estimate.remaining+' unpriced' : 'No priced listings') : money(estimate.cost);
   }
-  $('stage-'+stage).textContent = (gaps ? '≥ ' : '') + money(subtotal);
+  $('stage-'+stage).innerHTML = (gaps ? '≥ ' : '') + money(subtotal);
   total += subtotal;
   missing += gaps;
  }
  $('total-label').textContent = missing ? 'Known remaining cost' : 'Estimated remaining';
  $('short-label').textContent = missing ? 'Minimum gold still to earn' : 'Gold still to earn';
- $('total').textContent = (missing?'≥ ':'')+money(total);
- $('fixed').textContent = money(fixed);
- $('short').textContent = money(Math.max(0,total-copper(settings.wallet)));
+ $('total').innerHTML = (missing?'≥ ':'')+money(total);
+ $('fixed').innerHTML = money(fixed);
+ $('short').innerHTML = money(Math.max(0,total-copper(settings.wallet)));
  $('coverage').textContent = missing ? missing+' item '+(missing===1?'line has':'lines have')+' missing prices' : '';
  const date = t => new Date(t).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
  const snapshot = newest ? 'Snapshot '+date(oldest)+(newest!==oldest?' to '+date(newest):'')+
@@ -229,6 +311,15 @@ for (const id of inputs) $(id).addEventListener(id==='wallet'?'input':'change',(
  settings[id] = $(id).value;
  write(STORE,settings);
  if (id==='wallet') { render(); return; }
+ issue = '';
+ build();
+ render();
+ load();
+});
+$('pickers').addEventListener('change',event=>{
+ const {name,value} = event.target;
+ settings[name] = value;
+ write(STORE,settings);
  issue = '';
  build();
  render();
