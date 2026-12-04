@@ -23,7 +23,7 @@ select,input,button{font:inherit;color:var(--text);border:1px solid #57534b;bord
 <label>Realm type<select id="realm"><option value="2">Normal (PvE)</option><option value="1">PvP</option><option value="4">Roleplay</option><option value="5">Roleplay PvP</option></select></label>
 <label>Auction house<select id="house"><option value="0">Alliance</option><option value="1">Horde</option><option value="2">Blackwater</option></select></label>
 <label>Gold on hand<input id="wallet" type="number" min="0" max="99999999" step="0.0001" value="0"></label>
-<label>Optional Tier 0 purchases<select id="class"><option value="">Exclude gear</option></select></label>
+<label>Character class<select id="class"></select></label>
 </div>
 <div class="toolbar"><div><a href="https://auctionhouse.tk.gg/data/" target="_blank" rel="noopener">Auction data from auctionhouse.tk.gg</a><small id="status" role="status">Loading auction prices…</small></div><button id="refresh" type="button">Refresh prices</button></div>
 </section>
@@ -69,8 +69,9 @@ function read(key) {
 function write(key,value) {
  try { localStorage.setItem(key,JSON.stringify(value)); } catch {}
 }
-const settings = {region:'eu',realm:'2',house:'0',progress:'0',wallet:'0',class:'',
+const settings = {region:'eu',realm:'2',house:'0',progress:'0',wallet:'0',class:'Warrior',
   owned:{}, paid:{}, fuel:0, completedItems:{}, collapsedStages:{}, ...read(STORE)};
+if (!Object.hasOwn(gear,settings.class)) settings.class = 'Warrior';
 settings.completedStages ??= Object.fromEntries(
  stages.map((_, index) => [index + 1, index < Number(settings.progress)])
 );
@@ -80,7 +81,7 @@ const inputs = ['region','realm','house','wallet','class'];
 for (const name of Object.keys(gear)) $('class').add(new Option(name,name));
 for (const id of inputs) $(id).value = settings[id];
 const market = () => settings.region + '-2-' + houses[settings.realm][settings.house];
-const entries = () => materials.concat((gear[settings.class] || []).map(([id,name],i) =>
+const entries = () => materials.concat(gear[settings.class].map(([id,name],i) =>
   [i === 0 ? 1 : 2,id,name,1]));
 const qty = (row) => row[1] === 9061 ? settings.fuel : row[3];
 const active = (stage) => !settings.completedStages[stage];
